@@ -9,6 +9,9 @@ session.json
 session-snapshots/
 release-notes.json
 
+# Generated per machine with absolute paths; recreate with `just herdr-plugins`.
+plugins.json
+
 # Plugin runtime state and installed checkouts.
 plugins/.locks/
 plugins/github-installations/

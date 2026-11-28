@@ -12,6 +12,35 @@ llm-up:
     llm install git+https://gitlab.com/blakejc/llm-tools-datetime.git
     llm install git+https://gitlab.com/blakejc/llm-tools-codex-connector.git
 
+# Link local herdr plugins and install the GitHub one. Idempotent.
+herdr-plugins:
+    #!/usr/bin/env bash
+    # herdr's plugins.json is generated per machine with absolute paths; not tracked.
+    set -euo pipefail
+    registry="$HOME/.config/herdr/plugins.json"
+
+    registered_root() {
+      [ -f "$registry" ] || return 0
+      jq -r --arg id "$1" '.[] | select(.plugin_id == $id) | .plugin_root' "$registry"
+    }
+
+    for name in pi-reload session-transfer tab-status gitview; do
+      dir="$HOME/.config/herdr/plugins/$name"
+      id=$(sed -n 's/^id *= *"\(.*\)"/\1/p' "$dir/herdr-plugin.toml" | head -1)
+      if [ "$(registered_root "$id")" = "$dir" ]; then
+        echo "$id: already linked"
+      else
+        herdr plugin link "$dir"
+      fi
+    done
+
+    nvim_root=$(registered_root chmarax.herdr-nvim)
+    if [ -n "$nvim_root" ] && [ -f "$nvim_root/herdr-plugin.toml" ]; then
+      echo "chmarax.herdr-nvim: already installed"
+    else
+      herdr plugin install ChmaraX/herdr-nvim --ref 2905408e1985db1a319b466ba9873f40e29f5e7a --yes
+    fi
+
 # Directories where I commonly add new files; `just add-dirs` stages them.
 add_dirs := ".gitalias .agents .config/nvim .pi/agent/extensions"
 

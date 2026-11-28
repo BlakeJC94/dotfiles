@@ -88,7 +88,7 @@ idle status alone.
 1. Start `my-planner` and provide the idea or ticket, user context, current
    branch/worktree, and the workflow role map.
 2. Require a repo-verified plan section in this worktree's field note (path from
-   `git fieldnote`), headed `## <TICKET-KEY> <short description>`, with scope,
+   `git plan`), headed `## <TICKET-KEY> <short description>`, with scope,
    constraints, acceptance criteria, exact verification commands, and open
    decisions. The plan lives outside the repo; it is never staged, committed,
    or included in a PR.

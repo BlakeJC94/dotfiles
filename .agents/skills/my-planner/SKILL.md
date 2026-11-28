@@ -23,7 +23,7 @@ lives in `../my-coder/SKILL.md`; specs never carry it.
    Ask explicitly what "done" means and which commands or manual checks prove
    it when the ticket or repo does not settle them. Prefer options grounded in
    verified repo commands. Do not ask for facts the tree already answers.
-5. Get this worktree's field note with `git fieldnote` (it creates the note if
+5. Get this worktree's field note with `git plan` (it creates the note if
    missing and prints its absolute path). Append the plan to the end of that
    note as one `##` section:
    * Jira work: `## <TICKET-KEY> <short description>`.
@@ -36,7 +36,21 @@ lives in `../my-coder/SKILL.md`; specs never carry it.
    If an answer is deferred, put a `* **QUESTION**` dotpoint in **Ask before**,
    with the reason and options; leave a following `* **ANSWER**` dotpoint for
    the developer to fill in. Do not guess.
-6. Report the field-note path and the exact `##` heading, then the unanswered
+6. If running inside Herdr (`HERDR_ENV=1`), open the field note in nvim in a
+   new vertical split (a side-by-side column) at the heading line of the plan
+   section you just appended, so the user reads it immediately. Follow the
+   Herdr skill (`../herdr/SKILL.md`) for environment checks and CLI rules;
+   preserve the caller's cwd and keep focus in the calling pane:
+
+   ```bash
+   herdr pane split --current --direction right --cwd "$PWD" --no-focus
+   herdr pane run <new-pane-id> "nvim +<heading-line> <field-note-path>"
+   ```
+
+   Take the new pane ID from the split response's `.result.pane.pane_id`, and
+   `<heading-line>` from the line number of the appended `##` heading. Outside
+   Herdr, skip this step.
+7. Report the field-note path and the exact `##` heading, then the unanswered
    questions: count, where they are, one line each.
 
 ## Input mode A: Jira ticket

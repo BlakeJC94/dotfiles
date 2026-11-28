@@ -6,7 +6,7 @@ description: Implement a plan section written by my-planner in this worktree's f
 # my-coder: spec-driven implementation
 
 Consume a plan section (`## <heading>`) that `../my-planner/SKILL.md` appended
-to this worktree's field note (`git fieldnote` prints the note path). The spec
+to this worktree's field note (`git plan` prints the note path). The spec
 carries the ingredients: task (R#), constraints, context, acceptance criteria,
 checks. This skill owns the development loop; specs never repeat it.
 
@@ -33,7 +33,7 @@ that follows the handoff.
 
 ## 1. Preflight: the one mandatory stop
 
-* Read the plan section fully: run `git fieldnote`, then read from the `##`
+* Read the plan section fully: run `git plan`, then read from the `##`
     heading the planner handed off to the next `##` (or EOF). No note or no
     matching heading: stop, suggest my-planner. Do not improvise a spec.
 * The plan lives in the field note outside the repo, not an implementation
