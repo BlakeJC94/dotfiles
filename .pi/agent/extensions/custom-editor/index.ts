@@ -7,6 +7,7 @@ import {
 import { CURSOR_MARKER, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Context, UserMessage } from "@earendil-works/pi-ai";
 import { GhostSuggestionState } from "./ghost-suggestion-state.ts";
+import { collectHistoryWords, completeWord } from "./word-completion.ts";
 
 /**
  * custom-editor Pi extension
@@ -229,6 +230,8 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
       return;
     }
 
+    if (this.handleWordCompletion(data)) return;
+
     if (this.handleHistoryNavigation(data)) {
       if (this.getText() !== previousText && this.getText() !== "") this.onDraftChange();
       return;
@@ -271,6 +274,29 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
     this.promptHistoryIndex = -1;
     this.promptHistoryDraft = undefined;
     if (currentText !== "") this.onDraftChange();
+  }
+
+  /** Complete the word before the cursor from recent prompt history. */
+  private handleWordCompletion(data: string): boolean {
+    if (!matchesKey(data, "tab")) return false;
+
+    const previousText = this.getText();
+    const { line, col } = this.getCursor();
+    const lineText = this.getLines()[line] ?? "";
+    const prefix = lineText.slice(0, col).match(/[\p{L}\p{N}_]+$/u)?.[0];
+    if (!prefix) return false;
+
+    const wordStart = col - prefix.length;
+    const word = lineText.slice(wordStart).match(/^[\p{L}\p{N}_]+/u)?.[0] ?? prefix;
+    const completion = completeWord(prefix, collectHistoryWords(this.promptHistory));
+    if (!completion) return false;
+
+    const lines = this.getLines();
+    lines[line] = `${lineText.slice(0, wordStart)}${completion}${lineText.slice(wordStart + word.length)}`;
+    this.setText(lines.join("\n"));
+    this.moveCursorTo(line, wordStart + completion.length);
+    this.handleDraftChange(previousText);
+    return true;
   }
 
   /** Prompt-history keys. Returns true when the input was consumed. */
