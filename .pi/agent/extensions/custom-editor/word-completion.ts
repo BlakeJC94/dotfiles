@@ -15,9 +15,31 @@ export function collectHistoryWords(prompts: readonly string[]): string[] {
   return words;
 }
 
-export function completeWord(prefix: string, words: readonly string[]): string | undefined {
+export function shouldHandleWordCompletion(isTab: boolean, autocompleteOpen: boolean): boolean {
+  return isTab && !autocompleteOpen;
+}
+
+export function findWordCompletions(prefix: string, words: readonly string[]): string[] {
   const normalizedPrefix = prefix.toLowerCase();
-  return words.find(
+  return words.filter(
     (word) => word.length > prefix.length && word.toLowerCase().startsWith(normalizedPrefix),
   );
+}
+
+export interface WordCompletionCyclePosition {
+  index: number;
+  text: string;
+  line: number;
+  cursorCol: number;
+}
+
+export function nextWordCompletionIndex(
+  cycle: WordCompletionCyclePosition,
+  text: string,
+  line: number,
+  cursorCol: number,
+  count: number,
+): number | undefined {
+  if (cycle.text !== text || cycle.line !== line || cycle.cursorCol !== cursorCol) return undefined;
+  return (cycle.index + 1) % count;
 }

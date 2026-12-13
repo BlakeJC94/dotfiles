@@ -7,7 +7,12 @@ import {
 import { CURSOR_MARKER, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { Context, UserMessage } from "@earendil-works/pi-ai";
 import { GhostSuggestionState } from "./ghost-suggestion-state.ts";
-import { collectHistoryWords, completeWord } from "./word-completion.ts";
+import {
+  collectHistoryWords,
+  findWordCompletions,
+  nextWordCompletionIndex,
+  shouldHandleWordCompletion,
+} from "./word-completion.ts";
 
 /**
  * custom-editor Pi extension
@@ -118,6 +123,16 @@ const PROMPT_SNIPPET_ALIASES: Record<string, keyof typeof PROMPT_SNIPPETS> = {
 const LINE_START = "\x01"; // ctrl+a
 const DELETE_TO_LINE_END = "\x0b"; // ctrl+k
 
+interface WordCompletionCycle {
+  candidates: string[];
+  index: number;
+  line: number;
+  wordStart: number;
+  replaceLength: number;
+  text: string;
+  cursorCol: number;
+}
+
 interface ParsedListLine {
   indent: string;
   marker: string;
@@ -187,6 +202,7 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   private readonly editorKeybindings: EditorArguments[2];
   private readonly ghostSuggestion = new GhostSuggestionState();
   private readonly onDraftChange: () => void;
+  private wordCompletionCycle: WordCompletionCycle | undefined;
 
   constructor(
     tui: EditorArguments[0],
@@ -218,6 +234,7 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   }
 
   override handleInput(data: string): void {
+    if (!matchesKey(data, "tab")) this.wordCompletionCycle = undefined;
     const previousText = this.getText();
     const suggestion = this.ghostSuggestion.visible(previousText);
     if (suggestion && (matchesKey(data, "tab") || matchesKey(data, "right"))) {
@@ -276,27 +293,71 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
     if (currentText !== "") this.onDraftChange();
   }
 
-  /** Complete the word before the cursor from recent prompt history. */
+  /** Complete and cycle words from recent prompt history. */
   private handleWordCompletion(data: string): boolean {
-    if (!matchesKey(data, "tab")) return false;
+    if (!shouldHandleWordCompletion(matchesKey(data, "tab"), this.isShowingAutocomplete())) {
+      return false;
+    }
 
     const previousText = this.getText();
     const { line, col } = this.getCursor();
+    const cycle = this.wordCompletionCycle;
+    if (cycle && cycle.text === previousText && cycle.line === line && cycle.cursorCol === col) {
+      const nextIndex = nextWordCompletionIndex(
+        cycle,
+        previousText,
+        line,
+        col,
+        cycle.candidates.length,
+      );
+      if (nextIndex !== undefined) {
+        this.applyWordCompletion(cycle, nextIndex, previousText);
+        return true;
+      }
+    }
+    this.wordCompletionCycle = undefined;
+
     const lineText = this.getLines()[line] ?? "";
     const prefix = lineText.slice(0, col).match(/[\p{L}\p{N}_]+$/u)?.[0];
     if (!prefix) return false;
 
     const wordStart = col - prefix.length;
     const word = lineText.slice(wordStart).match(/^[\p{L}\p{N}_]+/u)?.[0] ?? prefix;
-    const completion = completeWord(prefix, collectHistoryWords(this.promptHistory));
-    if (!completion) return false;
+    const candidates = findWordCompletions(prefix, collectHistoryWords(this.promptHistory));
+    if (candidates.length === 0) return false;
 
-    const lines = this.getLines();
-    lines[line] = `${lineText.slice(0, wordStart)}${completion}${lineText.slice(wordStart + word.length)}`;
-    this.setText(lines.join("\n"));
-    this.moveCursorTo(line, wordStart + completion.length);
-    this.handleDraftChange(previousText);
+    this.applyWordCompletion({
+      candidates,
+      index: 0,
+      line,
+      wordStart,
+      replaceLength: word.length,
+      text: "",
+      cursorCol: 0,
+    }, 0, previousText);
     return true;
+  }
+
+  private applyWordCompletion(
+    cycle: WordCompletionCycle,
+    index: number,
+    previousText: string,
+  ): void {
+    const completion = cycle.candidates[index]!;
+    const lines = this.getLines();
+    const lineText = lines[cycle.line] ?? "";
+    lines[cycle.line] =
+      lineText.slice(0, cycle.wordStart) +
+      completion +
+      lineText.slice(cycle.wordStart + cycle.replaceLength);
+    this.setText(lines.join("\n"));
+    const cursorCol = cycle.wordStart + completion.length;
+    this.moveCursorTo(cycle.line, cursorCol);
+    this.handleDraftChange(previousText);
+
+    this.wordCompletionCycle = cycle.candidates.length > 1
+      ? { ...cycle, index, replaceLength: completion.length, text: this.getText(), cursorCol }
+      : undefined;
   }
 
   /** Prompt-history keys. Returns true when the input was consumed. */
