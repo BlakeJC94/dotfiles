@@ -1,12 +1,19 @@
-import { CustomEditor, SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { matchesKey } from "@earendil-works/pi-tui";
-import type { UserMessage } from "@earendil-works/pi-ai";
+import {
+  CustomEditor,
+  SessionManager,
+  type ExtensionAPI,
+  type ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { CURSOR_MARKER, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import type { Context, UserMessage } from "@earendil-works/pi-ai";
+import { GhostSuggestionState } from "./ghost-suggestion-state.ts";
 
 /**
  * custom-editor Pi extension
  *
- * A single input editor combines prompt snippets, Markdown-list editing, and
- * cross-session prompt history. Pi's `ctx.ui.setEditorComponent` is last-wins —
+ * A single input editor combines prompt snippets, Markdown-list editing,
+ * cross-session prompt history, and next-prompt ghost suggestions. Pi's
+ * `ctx.ui.setEditorComponent` is last-wins —
  * it replaces the editor instead of composing with it — so all editor behavior
  * lives here.
  *
@@ -33,13 +40,28 @@ type EditorArguments = ConstructorParameters<typeof CustomEditor>;
 
 const MAX_PROMPTS = 100;
 const INDENT_SIZE = 4;
+const SUGGESTION_SYSTEM_PROMPT = [
+  "Write the user's most likely next message to their coding assistant, based only on the assistant's last reply.",
+  "Answer any question directly, or give the obvious concise next instruction.",
+  "Use the same language as the assistant. Write 1-8 words, with no explanation, quotes, or markdown.",
+  "Return NO_SUGGESTION if no useful next message is obvious. Output only the message.",
+].join("\n");
 
 const PROMPT_SNIPPETS: Record<string, string> = {
   review: [
     "Review the current change set: inspect git status, staged and unstaged diffs, and relevant untracked files.",
     "Focus on correctness, edge cases, and error handling. Do not modify files.",
-    "Report only actionable findings as `file:line` - issue - impact. Omit empty categories; if none, say so.",
-    "Additional focus (optional): ",
+    "Return only actionable findings with file/line, impact, and smallest fix; if none, say exactly 'No further notes.'",
+  ].join("\n"),
+  rereview: [
+    "Re-review the current changes after the latest revision. Check whether prior findings were fixed and whether the changes introduced new issues.",
+    "Return only actionable findings with file/line, impact, and smallest fix, or exactly 'No further notes.'",
+  ].join("\n"),
+  implement: [
+    "Implement the plan section we discussed. Stay within its stated scope and constraints, use its verification commands, and ask before making unresolved decisions.",
+  ].join("\n"),
+  imports: [
+    "Check that imports work for the code or PR we just discussed. Keep it focused on imports and report the command and any failures.",
   ].join("\n"),
   debug: [
     "Investigate the symptom below. Do not edit files.",
@@ -83,6 +105,12 @@ const PROMPT_SNIPPET_ALIASES: Record<string, keyof typeof PROMPT_SNIPPETS> = {
   ":plan": "plan",
   ":v": "verify",
   ":verify": "verify",
+  ":rr": "rereview",
+  ":rereview": "rereview",
+  ":i": "implement",
+  ":implement": "implement",
+  ":im": "imports",
+  ":imports": "imports",
 };
 
 // Emacs-style raw key sequences for the underlying editor.
@@ -156,16 +184,20 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   private promptHistoryIndex = -1;
   private promptHistoryDraft: string | undefined;
   private readonly editorKeybindings: EditorArguments[2];
+  private readonly ghostSuggestion = new GhostSuggestionState();
+  private readonly onDraftChange: () => void;
 
   constructor(
     tui: EditorArguments[0],
     theme: EditorArguments[1],
     keybindings: EditorArguments[2],
     prompts: string[],
+    onDraftChange: () => void,
   ) {
     super(tui, theme, keybindings);
     // Keep this unset so Pi wires its native clipboard-to-temp-file handler.
     this.editorKeybindings = keybindings;
+    this.onDraftChange = onDraftChange;
     for (let i = prompts.length - 1; i >= 0; i--) {
       this.addToHistory(prompts[i]!);
     }
@@ -185,16 +217,60 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   }
 
   override handleInput(data: string): void {
-    if (this.handleHistoryNavigation(data)) return;
-
     const previousText = this.getText();
+    const suggestion = this.ghostSuggestion.visible(previousText);
+    if (suggestion && (matchesKey(data, "tab") || matchesKey(data, "right"))) {
+      this.insertTextAtCursor(suggestion);
+      return;
+    }
+    if (suggestion && matchesKey(data, "escape")) {
+      this.ghostSuggestion.dismiss();
+      this.tui.requestRender();
+      return;
+    }
+
+    if (this.handleHistoryNavigation(data)) {
+      if (this.getText() !== previousText && this.getText() !== "") this.onDraftChange();
+      return;
+    }
     if (!this.handlePromptSnippet(data) && !this.handleListInput(data)) {
       super.handleInput(data);
     }
-    if (this.getText() !== previousText) {
-      this.promptHistoryIndex = -1;
-      this.promptHistoryDraft = undefined;
-    }
+    this.handleDraftChange(previousText);
+  }
+
+  override insertTextAtCursor(text: string): void {
+    const previousText = this.getText();
+    super.insertTextAtCursor(text);
+    this.handleDraftChange(previousText);
+  }
+
+  setGhostSuggestion(suggestion: string | null): void {
+    this.ghostSuggestion.set(suggestion);
+    this.tui.requestRender();
+  }
+
+  override render(width: number): string[] {
+    const lines = super.render(width);
+    const suggestion = this.ghostSuggestion.visible(this.getText());
+    if (!suggestion || !this.focused) return lines;
+
+    const markerIndex = lines.findIndex((line) => line.includes(CURSOR_MARKER));
+    if (markerIndex < 0) return lines;
+    const markerLine = lines[markerIndex];
+    if (!markerLine) return lines;
+
+    const ghost = `\x1b[2m${suggestion}\x1b[0m`;
+    lines.splice(markerIndex, 1, ...wrapTextWithAnsi(`${markerLine.trimEnd()}${ghost}`, width));
+    return lines;
+  }
+
+  private handleDraftChange(previousText: string): void {
+    const currentText = this.getText();
+    if (currentText === previousText) return;
+    this.promptHistoryIndex = -1;
+    this.promptHistoryDraft = undefined;
+    if (currentText !== "") this.onDraftChange();
   }
 
   /** Prompt-history keys. Returns true when the input was consumed. */
@@ -237,7 +313,7 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
       lines.slice(0, line).reduce((length, item) => length + item.length + 1, 0) + col;
     const match = text
       .slice(0, offset)
-      .match(/(^|\s)(:r|:review|:d|:debug|:t|:test|:e|:explain|:p|:plan|:v|:verify)$/);
+      .match(/(^|\s)(:r|:review|:d|:debug|:t|:test|:e|:explain|:p|:plan|:v|:verify|:rr|:rereview|:i|:implement|:im|:imports)$/);
     if (!match) return false;
 
     const snippet = PROMPT_SNIPPETS[PROMPT_SNIPPET_ALIASES[match[2]!]!];
@@ -397,13 +473,96 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
 }
 
 export default function (pi: ExtensionAPI) {
+  let editor: CustomEditorWithListsAndHistory | undefined;
+  let generationId = 0;
+  let generationAbort: AbortController | undefined;
+
+  const cancelGeneration = () => {
+    generationId++;
+    generationAbort?.abort();
+    generationAbort = undefined;
+  };
+
   pi.on("session_start", async (_event, ctx) => {
+    cancelGeneration();
+    editor = undefined;
     if (!ctx.hasUI) return;
     const prompts = await loadRecentPrompts(ctx.cwd);
-    ctx.ui.setEditorComponent(
-      (tui, theme, keybindings) =>
-        new CustomEditorWithListsAndHistory(tui, theme, keybindings, prompts)
-    );
+    ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+      editor = new CustomEditorWithListsAndHistory(
+        tui,
+        theme,
+        keybindings,
+        prompts,
+        cancelGeneration,
+      );
+      return editor;
+    });
+  });
+
+  pi.on("agent_start", () => {
+    cancelGeneration();
+    editor?.setGhostSuggestion(null);
+  });
+
+  pi.on("agent_settled", (_event, ctx) => {
+    if (ctx.mode !== "tui" || !editor || ctx.ui.getEditorText() !== "") return;
+    const assistantText = getLastAssistantText(ctx.sessionManager.getBranch());
+    const model = ctx.model;
+    if (!assistantText || !model) return;
+
+    cancelGeneration();
+    const requestId = generationId;
+    const abort = new AbortController();
+    generationAbort = abort;
+    const context: Context = {
+      systemPrompt: SUGGESTION_SYSTEM_PROMPT,
+      messages: [{
+        role: "user",
+        content: [{
+          type: "text",
+          text: `<assistant_message>\n${assistantText.slice(-8_000)}\n</assistant_message>\n\nUser's next message:`,
+        }],
+        timestamp: Date.now(),
+      }],
+    };
+
+    void (async () => {
+      try {
+        const stream = ctx.modelRegistry.streamSimple(model, context, { signal: abort.signal });
+        for await (const _event of stream) {
+          if (abort.signal.aborted) return;
+        }
+        const response = await stream.result();
+        if (
+          requestId !== generationId ||
+          abort.signal.aborted ||
+          ctx.ui.getEditorText() !== "" ||
+          response.stopReason !== "stop"
+        ) {
+          return;
+        }
+        const suggestion = normalizeSuggestion(extractText(response.content));
+        editor?.setGhostSuggestion(suggestion);
+      } catch (error) {
+        if (requestId === generationId && !abort.signal.aborted) {
+          ctx.ui.notify("Prompt suggestion request failed", "warning");
+        }
+      } finally {
+        if (generationAbort === abort) generationAbort = undefined;
+      }
+    })();
+  });
+
+  pi.on("session_tree", () => {
+    cancelGeneration();
+    editor?.setGhostSuggestion(null);
+  });
+
+  pi.on("session_shutdown", () => {
+    cancelGeneration();
+    editor?.setGhostSuggestion(null);
+    editor = undefined;
   });
 
   pi.registerShortcut("ctrl+shift+end", {
@@ -445,8 +604,32 @@ async function loadRecentPrompts(cwd: string): Promise<string[]> {
   return prompts;
 }
 
-function extractText(content: UserMessage["content"]): string | undefined {
+function extractText(
+  content: UserMessage["content"] | readonly { type: string; text?: string }[],
+): string | undefined {
   if (typeof content === "string") return content;
-  const text = content.filter((item) => item.type === "text").map((item) => item.text).join("\n");
+  const text = content
+    .filter((item) => item.type === "text")
+    .map((item) => item.text ?? "")
+    .join("\n");
   return text || undefined;
+}
+
+function getLastAssistantText(
+  entries: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>,
+): string | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!;
+    if (entry.type !== "message" || entry.message.role !== "assistant") continue;
+    if (entry.message.stopReason !== "stop") return undefined;
+    return extractText(entry.message.content as UserMessage["content"])?.trim() || undefined;
+  }
+  return undefined;
+}
+
+function normalizeSuggestion(text: string | undefined): string | null {
+  if (!text) return null;
+  const suggestion = text.replace(/\s+/g, " ").trim().replace(/^['"`]|['"`]$/g, "");
+  if (!suggestion || suggestion.toUpperCase() === "NO_SUGGESTION") return null;
+  return suggestion.slice(0, 120).trimEnd();
 }

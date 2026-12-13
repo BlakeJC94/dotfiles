@@ -1,13 +1,14 @@
 # Custom Editor Extension
 
 A single input editor that combines inline prompt snippets, Markdown-list editing,
-and cross-session prompt history. Pi's `ctx.ui.setEditorComponent` is **last-wins**
-and replaces the editor rather than composing with it, so all editor behavior
-lives here.
+cross-session prompt history, and AI-generated next-prompt ghost text. Pi's
+`ctx.ui.setEditorComponent` is **last-wins** and replaces the editor rather than
+composing with it, so all editor behavior lives here.
 
 ## Files
 
-- `index.ts` — extension source (editor class, prompt snippets, list helpers, prompt-history loader)
+- `index.ts` — editor class, prompt snippets, list helpers, prompt history, and suggestion generation
+- `ghost-suggestion-state.ts` — ghost suggestion visibility and dismissal state
 
 ## Keybindings
 
@@ -50,9 +51,27 @@ Type a token followed by a space to replace it with an editable prompt:
 | `:e` / `:explain` | Explain a file or symbol; optionally specify a target at the end. |
 | `:p` / `:plan` | Plan a goal without editing; type the goal at the end. |
 | `:v` / `:verify` | Verify a claim against code; type the claim at the end. |
+| `:rr` / `:rereview` | Re-review the latest changes and check prior findings. |
+| `:i` / `:implement` | Implement the plan section discussed in the conversation. |
+| `:im` / `:imports` | Check imports for the code or PR discussed in the conversation. |
 
 Expansion happens only when the exact token follows the start of input or whitespace.
 It does not submit the prompt; continue editing and press Enter when ready.
+
+## Next-prompt suggestions
+
+After an assistant response settles, the current Pi model may suggest a concise
+next message based only on the last assistant response (up to 8,000 characters).
+The suggestion appears as dim ghost text when the editor is empty.
+
+| Key or action | Result |
+|---------------|--------|
+| `Tab` / `Right` | Insert the suggestion into the editor without submitting it. |
+| `Esc` | Dismiss the suggestion. |
+| Type any text | Hide the suggestion; clearing the draft restores it. |
+
+Suggestion requests use the currently selected model and its normal provider
+credentials and billing. They are only made in the interactive TUI.
 
 ## Prompt history
 
