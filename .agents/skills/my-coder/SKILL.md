@@ -1,14 +1,16 @@
 ---
 name: my-coder
-description: Implement a plan section written by my-planner in this worktree's field note from preflight to handoff. Resolve every fill-in and open decision in one batched stop, implement requirements in small verified increments, run the spec's checks after each increment, review through managed my-agent or standalone summon for up to three rounds, and close with per-AC evidence. Use when asked to implement, code, execute, or run a plan section / spec / plan, or when the user says my-coder.
+description: Implement an approved plan section in this worktree's field note from preflight to handoff, or propose a concise plan for a quick request and append and implement it after confirmation. Resolve every fill-in and open decision in one batched stop, implement requirements in small verified increments, run the spec's checks after each increment, review through managed my-agent or standalone herdr-summon for up to three rounds, and close with per-AC evidence. Use when asked to implement, code, execute, or run a plan section / spec / plan, or when the user says my-coder.
 ---
 
 # my-coder: spec-driven implementation
 
-Consume a plan section (`## <heading>`) that `../my-planner/SKILL.md` appended
-to this worktree's field note (`git plan` prints the note path). The spec
-carries the ingredients: task (R#), constraints, context, acceptance criteria,
-checks. This skill owns the development loop; specs never repeat it.
+Consume an approved plan section (`## <heading>`) in this worktree's field
+note (`git plan` prints the note path). For a quick, well-scoped request with
+no matching plan, propose one in chat; after confirmation, append it and
+implement it in the next turn. A separate my-planner handoff is not required.
+The spec carries the ingredients: task (R#), constraints, context, acceptance
+criteria, checks. This skill owns the development loop; specs never repeat it.
 
 Goal: higher quality output with less babysitting. Every check-in adds fatigue.
 So: batch decisions up front, verify continuously, report once. Always assume
@@ -20,7 +22,7 @@ re-litigate the spec.
 1. Read spec + context. Flag contradictions and missing requirements.
 2. Short plan -> implement in coherent increments. Run checks each increment.
 3. Request a separate my-reviewer at review boundaries: managed sessions use
-    `my_agent_review`; standalone sessions use `/skill:summon my-reviewer`.
+    `my_agent_review`; standalone sessions use `herdr-summon my-reviewer <task>`.
     Pass the task, plan, diff scope, decisions, constraints, and check results.
 4. Resolve justified findings, rerun checks, ask the same reviewer to verify
     the fixes and confirm the review status, then assess every AC.
@@ -33,9 +35,20 @@ that follows the handoff.
 
 ## 1. Preflight: the one mandatory stop
 
-* Read the plan section fully: run `git plan`, then read from the `##`
-    heading the planner handed off to the next `##` (or EOF). No note or no
-    matching heading: stop, suggest my-planner. Do not improvise a spec.
+* Run `git plan` and read the matching plan section from its `##` heading
+    to the next `##` (or EOF).
+* No matching plan for a quick, well-scoped request: inspect the relevant
+    code, propose a concise plan in chat with scope, constraints, acceptance
+    criteria and exact checks, and ask: "Append this plan and implement it? [Y/n]"
+    Batch any unresolved decisions into that confirmation. Do not append or
+    implement before acceptance; do not require a separate my-planner agent.
+* On acceptance, in the next turn append the approved section to the field
+    note, read it back, then implement it without another approval stop.
+    Preserve existing note content. If its path is unavailable, ask only for
+    that missing location. A formatter timeout does not mean the note path
+    or content is unavailable: report the failure and inspect the artifact.
+* For substantial or ambiguous work without a plan, suggest my-planner.
+    Never invent requirements or treat a proposed plan as approved.
 * The plan lives in the field note outside the repo, not an implementation
     deliverable. Never copy it into the repo, a commit, or a PR.
 * Worktree rule: the user creates the branch before invoking this skill. Work
@@ -144,7 +157,7 @@ artifact path). The handoff is built from this ledger, not from memory.
 
 At review boundaries, when `my-coder` was activated with `/agent coder` or
 `/my-agent my-coder`, use the `my_agent_review` tool; otherwise follow
-`../summon/SKILL.md` and invoke `/skill:summon my-reviewer`. For substantial
+`../summon/SKILL.md` and invoke `herdr-summon my-reviewer <task>`. For substantial
 changes, request review
 proactively without waiting for the developer; review each completed increment
 before moving on. Managed review uses a separate Pi agent and activates its
@@ -155,7 +168,7 @@ check results. Start a cycle with
 an interrupted request. Never resend a pending prompt or treat missing output,
 a timeout, or a blocked reviewer as clean feedback. Keep the same reviewer for
 up to three rounds and report third-round fixes without another review as
-unconfirmed. Standalone sessions retain the existing summon and self-review
+unconfirmed. Standalone sessions use `herdr-summon` and retain the self-review
 fallback behavior. Request actionable findings with file/line, impact, and the
 smallest fix, or
 an explicit "No further notes." Read the reviewer's completed feedback (not
@@ -203,7 +216,11 @@ Patterns from the author's own merged PRs:
 * Title: `[TICKET-KEY] imperative summary`, ticket from the spec. Area prefix
     (`Evals: [KEY] ...`) or fix prefix (`fix(area): ...`) where the repo's
     history does. Do not add `[AGENT:Coder]` to PR titles.
-* The final PR description starts with the exact heading
+* Put the Sourcegraph Tour URL on the first line of every PR description,
+    followed by a blank line:
+    `https://canva.sourcegraphcloud.com/r/github.com/Canva/canva/-/compare/<base-branch>..<head-branch>?mode=Tour`
+    Replace the placeholders with the PR's actual base and head branch names.
+* After that URL and blank line, start the PR description with the exact heading
     `## Summary [AGENT:Coder]`. Under it, use `**Problem**` and `**Solution**`
     labels, each followed by concise dot points. Problem points state the issue;
     nested points show the progression that leads to it. Solution points state
@@ -226,6 +243,11 @@ Patterns from the author's own merged PRs:
     and the expected result. Use copy-pasteable commands without
     machine-specific paths or implicit setup. Tick only what actually ran.
     The AC evidence ledger feeds this section.
+* For each completed check, include the exact command and a concise observed
+    result, including pass/fail and deselected counts. For `rg` audits, name the
+    searched scope and summarise remaining matches or no matches; note the
+    expected no-match exit code when useful. Label source searches as static
+    audits, not Bazel execution, and state which material checks were not run.
 * If any scripts were used to test changes, including local-only or one-off
     shell/Python scripts, add `### Scripts used to test changes` under
     `## Test Plan`. Attach each script in a `<details>` block beneath that
@@ -250,9 +272,9 @@ where it exists. `taz submit` generates required `# Summary` and `# Test Plan`
 wrappers. After it creates or updates a PR, fetch the current body and replace
 those wrappers with `## Summary [AGENT:Coder]` and `## Test Plan`; do not add a
 duplicate heading inside `--summary` or discard other body edits. Verify the
-published body's first line is exactly `## Summary [AGENT:Coder]` and it ends
-with the single agent-assistance block from `../pr-description-style/SKILL.md`.
-Reapply after any later `taz submit` update.
+published body starts with the correct Sourcegraph Tour URL, a blank line, and
+`## Summary [AGENT:Coder]`, and ends with the single agent-assistance block from
+`../pr-description-style/SKILL.md`. Reapply after any later `taz submit` update.
 
 Spec privacy:
 

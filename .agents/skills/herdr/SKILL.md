@@ -106,6 +106,12 @@ Both installations must support machine API forwarding, and the remote server mu
 
 ## Start and coordinate an agent
 
+Use `herdr-summon` for a one-shot Pi agent that invokes a skill, waits, and
+returns its output. Follow `../summon/SKILL.md` for task handoff and remote
+machine or new-tab options. Use the direct commands below when a workflow needs
+control beyond that one-shot behavior, such as activating a role or coordinating
+multiple agents.
+
 Default to a sibling pane in the current tab and the current working directory. Do not create a workspace, tab, worktree, or different cwd unless the user explicitly requests that topology or location.
 
 Honor a direction requested by the user. Otherwise inspect the caller pane:

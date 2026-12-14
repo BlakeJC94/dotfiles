@@ -12,6 +12,7 @@ export interface ReviewState {
   reviewerModel: ReviewModelSettings;
   name: string;
   paneId?: string;
+  cwd?: string;
   round: number;
   status: ReviewStatus;
   goal: string;
@@ -24,6 +25,7 @@ export interface ReviewState {
   revision: string;
   marker?: string;
   feedback?: string;
+  exited?: boolean;
 }
 
 export function getReviewState(branch: readonly unknown[]): ReviewState | undefined {
@@ -55,9 +57,11 @@ export function getReviewState(branch: readonly unknown[]): ReviewState | undefi
     return undefined;
   }
   if (value.paneId !== undefined && typeof value.paneId !== "string") return undefined;
+  if (value.cwd !== undefined && typeof value.cwd !== "string") return undefined;
   if (value.updates !== undefined && typeof value.updates !== "string") return undefined;
   if (value.marker !== undefined && typeof value.marker !== "string") return undefined;
   if (value.feedback !== undefined && typeof value.feedback !== "string") return undefined;
+  if (value.exited !== undefined && typeof value.exited !== "boolean") return undefined;
   return value as unknown as ReviewState;
 }
 
@@ -80,8 +84,7 @@ export function buildReviewPrompt(state: ReviewState): string {
 }
 
 export function hasCompletedMarker(output: string, marker: string): boolean {
-  const first = output.indexOf(marker);
-  return first >= 0 && output.indexOf(marker, first + marker.length) >= 0;
+  return output.split(/\r?\n/).some((line) => line.trim() === marker);
 }
 
 export function isReviewStatus(value: unknown): value is ReviewStatus {

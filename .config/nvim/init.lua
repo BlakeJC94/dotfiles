@@ -8,10 +8,10 @@ local set_options = function()
         hidden = true, -- Allow buffers to be hidden without saving
         confirm = true,
         autoread = true,
-        mouse = "",
+        mouse = "a",
         updatetime = 100,
         path = vim.opt.path - { "/usr/include" },
-        shellcmdflag = "-ic",  -- Source aliases in :! shell
+        shellcmdflag = "-ic", -- Source aliases in :! shell
         -- TABS AND INDENTS
         smartindent = true, -- Enable better indenting
         tabstop = 4, -- Number of space chars for each tab char

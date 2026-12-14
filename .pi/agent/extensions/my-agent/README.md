@@ -1,6 +1,6 @@
 # my-agent
 
-Local, Herdr-managed role selection, agent summoning and reviewer handoff for Pi.
+Background coding tasks with parent follow-ups, local roles, Herdr summoning, and isolated reviewer subagents for Pi.
 
 ## Install
 
@@ -102,8 +102,29 @@ Run `/reload` in an existing Pi session to load command or tool changes. Already
 
 Role state follows the active session branch. The selected skill body is reloaded from `~/.agents/skills/<skill-name>/SKILL.md` and added as the `my-agent-role` system-prompt section, after the shared `my-agent-org` context loaded from `~/.agents/skills/my-workflow/ORG_CONTEXT.md`. Relative references remain anchored to the role skill's directory. Every active role gets `my_agent_communicate` to list and message available agents in the same Herdr workspace; messages are accepted only for idle or done agents.
 
+## Background tasks
+
+`/subagent <self-contained task>` starts a background coding agent in the current directory, using the parent's current model and thinking level. It returns immediately; the parent can keep working. Children have all built-in coding tools, including shell commands and file edits. They share the worktree, so assign non-overlapping files when running concurrent tasks.
+
+The child receives the supplied task and normal project instructions, not the parent's conversation or extension tools. Include the necessary context and approvals in the task. Extensions and MCP remain disabled and `HERDR_*` variables are stripped for notification isolation; this is not a read-only execution mode or a sandbox.
+
+Ctrl+N/P opens the same inspector for tasks and reviewers. `q` closes inspection; `Q` or `d` kills the child; `c` interrupts; Enter continues the same child session. The float never accepts task messages.
+
+After the child process finishes its complete task (not after each tool call), its result is saved and queued as a follow-up to the parent. An idle parent starts a turn; a busy parent receives the follow-up after its current work. Failed and killed tasks are labelled rather than reported as successful. Results over 24000 characters are shortened in the follow-up; the full final output remains in the saved task entry and inspector.
+
+Switching sessions, forking, navigating the tree, reloading, or quitting stops active task children. Saved results are delivered on returning to their branch; interrupted runs are not silently restarted. Persisted result messages prevent duplicate notification after reload. Live terminal behaviour and actual provider-backed task execution require separate verification.
+
 ## Reviewer handoff
 
-When `my-coder` is active, `my_agent_review` starts or resumes a separate Herdr Pi reviewer, activates it with `/agent reviewer`, and returns its output. Use `action=start` for the first round, `action=follow_up` after fixes, and `action=resume` after interruption. A pending review prompt is never resent automatically; rounds are limited to three.
+When `my-coder` is active, `my_agent_review` starts or resumes an isolated Pi reviewer subagent and returns its output. Use `action=start` for the first round, `action=follow_up` after fixes, and `action=resume` after interruption. The same Pi session is reused across rounds, which are limited to three.
 
-The spawned reviewer pane carries `MY_AGENT_WORKER_ROLE=my-reviewer`. A worker with that marker keeps reporting `working` at the managed integration's source with a saturated `seq`, so the integration's later `idle` report is ignored and Herdr never marks the reviewer done. That suppresses the finish notification (popup and sound) for the reviewer while leaving normal agents alone. `my_agent_review` therefore detects completion from the reviewer's completion marker in the pane output instead of the agent lifecycle state.
+The reviewer runs without Pi extensions, MCP, or inherited `HERDR_*` variables, in a separate process with read-only tools. It does not create a Herdr pane or report agent status, so it cannot emit Herdr notifications.
+
+A small footer indicator shows reviewer status. `Ctrl+N` or `Ctrl+P` opens a read-only float over the coder's conversation; inside it, those keys cycle saved reviewers. Input uses Pi's shaded user-message Markdown styling; output uses its assistant Markdown styling, with separate role labels and spacing. Both wrap to the float width. Mouse-wheel events (in Pi fullscreen mode), arrow keys, and Page Up/Down scroll; Home jumps to the input and End follows live output. Legacy Herdr captures are labelled and retain their saved terminal formatting.
+
+- `q` or `Esc`: close the float without stopping the reviewer.
+- `C`: interrupt the running reviewer, preserving its session and partial output. The coder's review call remains pending.
+- `Enter`: continue an interrupted reviewer in the same session, without resending the original request.
+- `d` or `Q` (Shift+Q): kill the reviewer and close the float; the coder receives an error, not a successful review. Its transcript remains inspectable. A new review needs `action=start`.
+
+There is no prompt editor or direct subagent chat. Completed findings still return to the coder automatically. Closing with `q` or `Esc` never interrupts or resumes work. The plain `Ctrl+.` and `Ctrl+,` bindings remain reserved for list indentation; the Canva profile frees `Ctrl+N/P` from conflicting built-in bindings.

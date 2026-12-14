@@ -4,7 +4,7 @@
   "modelThinkingLevels": {
     "llama.cpp/prism-ml/Ternary-Bonsai-2-27B-gguf:Q2_0": "low"
   },
-  "lastChangelogVersion": "1.5.2",
+  "lastChangelogVersion": "1.8.0",
   "theme": "gruvbox-light/gruvbox-dark",
   "defaultThinkingLevel": "medium",
   "hideThinkingBlock": true,
@@ -17,13 +17,17 @@
     "npm:agents-cron",
     "git:github.com/BlakeJC94/pi-codex-connectors@fix/herdr-blocked-permissions",
     "npm:pi-auto-session-name",
-    "../../Workspace/repos/pi-declutter"
+    "../../Workspace/repos/pi-declutter",
+    "npm:@butcool/pi-clone-window"
   ],
   "compaction": {
     "enabled": true
   },
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-lsp-extension\",\"scope\":\"user\"}": "1.4.0",
-    "{\"source\":\"npm:pi-declutter\",\"scope\":\"user\"}": "0.2.2"
+    "{\"source\":\"npm:pi-declutter\",\"scope\":\"user\"}": "0.2.2",
+    "{\"source\":\"npm:agents-cron\",\"scope\":\"user\"}": "0.18.2",
+    "{\"source\":\"../../Workspace/repos/pi-declutter\",\"scope\":\"user\"}": "0.3.0",
+    "{\"source\":\"npm:@butcool/pi-clone-window\",\"scope\":\"user\"}": "0.2.0"
   }
 }

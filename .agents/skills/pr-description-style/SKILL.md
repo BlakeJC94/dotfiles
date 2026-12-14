@@ -11,6 +11,9 @@ not review comments. Follow the repo's PR creation workflow for required section
 
 ## Ground the description
 
+- Put the Sourcegraph Tour URL on the first line of every PR body, followed by a blank line:
+  `https://canva.sourcegraphcloud.com/r/github.com/Canva/canva/-/compare/<base-branch>..<head-branch>?mode=Tour`
+  Replace both placeholders with the PR's actual base and head branch names. Refresh the URL when either branch changes.
 - Read the current PR body before revising it. Preserve the author's wording and sections outside the requested change.
 - Check the diff, relevant code, and completed checks before making claims. Do not invent behaviour, test results, links, or deployment status.
 - Lead with the outcome and the context a cold reviewer needs. Add the reason for a choice only when it is not apparent from the diff.
@@ -23,7 +26,14 @@ not review comments. Follow the repo's PR creation workflow for required section
 - Keep each point to one or two short sentences. Split a long stage or omit details already visible in code comments.
 - Describe a concrete risk or scope boundary only when it changes what the reviewer should check. Do not pad the body with empty sections.
 - After the Problem and Solution points, add an optional `### Before / After` subsection under `## Summary` with a concise fenced `mermaid` diagram when the change has a meaningful visual before-and-after comparison. Show the important high-level flow or state before and after the change, with clearly labelled Before and After sections; omit it when a diagram would be forced or add no clarity. Keep it factual, grounded in the diff, and readable at a glance.
-- Put verification in the test plan. Mark a check complete only after observing it pass; leave deployment and manual checks unchecked until done.
+- Put verification in the test plan. For each executed check, include a copy-pastable
+  command and concise observed output. Include pass/fail and deselected counts, not
+  only "passed". For `rg` or other static searches, name the searched scope and
+  summarise matches or the expected no-match result; note an expected no-match exit
+  code when useful. State when builds, Bazel tests, deployment, or manual checks
+  were not run. Do not describe a static search as a build or test. Mark a check
+  complete only after observing it pass; leave deployment and manual checks
+  unchecked until done.
 
 ## Voice and typography
 

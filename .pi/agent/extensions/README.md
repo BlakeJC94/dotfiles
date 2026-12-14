@@ -12,11 +12,11 @@ Extensions are hot-reloadable in a running Pi session with `/reload`.
 | [`commands`](./commands/) | directory | `/commands` slash command that lists every registered command grouped by source. |
 | [`contextual-agents`](./contextual-agents/) | directory | Auto-injects path-scoped `AGENTS.md` / `CLAUDE.md` files into the system prompt when files are read or edited. |
 | [`copy-code-block`](./copy-code-block.ts) | file | `Alt+X` opens a filterable picker of code and quote blocks from recent agent messages, with a live preview, and copies the selected one. |
-| [`custom-editor`](./custom-editor/) | directory | Custom input editor: prompt snippets, Markdown-list editing, prompt history, and Pi-native clipboard image paste. |
+| [`custom-editor`](./custom-editor/) | directory | Custom input editor: prompt snippets, Markdown lists, prompt history, next-prompt ghost suggestions, and Pi-native clipboard image paste. |
 | [`herdr-agent-state`](./herdr-agent-state/) | directory | Reports Pi's lifecycle state (`idle` / `working` / `blocked`) to a parent [Herdr](https://github.com/earendil-works/herdr) terminal multiplexer. |
 | [`hidden-thinking-label`](./hidden-thinking-label/) | directory | `/thinking-label` command to customize the collapsed reasoning/thinking label in the TUI. |
 | [`mono-skills`](./mono-skills/) | directory | Discovers `.agents/skills` directories inside a monorepo, prefixes their skill names, and caches them per scope. |
-| [`my-agent`](./my-agent/) | directory | Herdr-managed role selection, fresh-agent tab/workspace/pane summoning, and reviewer handoff. |
+| [`my-agent`](./my-agent/) | directory | Background coding subagents with parent follow-ups, plus Herdr-managed roles, summoning, and reviews. |
 | [`nextbit`](./nextbit/) | directory | Registers the [Nextbit](https://api.nextbit256.com/v1) API as a custom model provider. |
 | [`nvim-editor-improved`](./nvim-editor-improved/) | directory | Context-aware nvim prompt editor: read-only conversation snapshot above the editable prompt, submit with `:wqa`. |
 | [`pi-file-snapshots`](./pi-file-snapshots/) | pi package | Git-free file checkpoints: snapshots every `write`/`edit` and lets you restore the working tree with `/snapshots`. |
@@ -24,6 +24,7 @@ Extensions are hot-reloadable in a running Pi session with `/reload`.
 | [`plugin-help`](./plugin-help/) | directory | `/plugin-help` lists installed Pi extensions and shows locally maintained TL;DR pages. |
 | [`prompt-injection-guard`](./prompt-injection-guard/) | directory | Scans tool inputs and outputs for prompt-injection patterns and blocks or sanitizes them. |
 | [`skill-reload`](./skill-reload/) | directory | After a compaction, nudges the model to reload skills whose instructions were summarized away. |
+| [`stamp`](./stamp.ts) | file | `/stamp` toggles local date-and-time prefixes on user messages. |
 | [`tips`](./tips/) | directory | Shows a persistent active-snippets reminder above the editor while Pi is ready for input, with rotating tips at startup and randomly every 6–10 completed turns. |
 | [`web-search`](./web-search/) | directory | Web search/fetch/research tools (`web_search`, `web_fetch`, `web_research`) and a `/websearch` command. |
 
@@ -45,6 +46,7 @@ pi --extension ./btw.ts
 | `/agent summon-tab <role> [message]` | my-agent | Start a fresh role agent in another tab in this workspace. |
 | `/agent summon-workspace <role> [--dir PATH] [message]` | my-agent | Start a fresh role agent in another workspace; directory defaults to the caller's. |
 | `/agent summon-pane [-v] <role> [message]` | my-agent | Start a fresh role agent to the right, or below with `-v`; preserve caller focus. |
+| `/subagent <task>` | my-agent | Run a background coding task; automatically return results to the parent. |
 | `/btw <text>` | btw | Private aside to the model. |
 | `/btw-add` | btw | Add the private conversation to session history and clear it. |
 | `/btw-clear` | btw | Clear the private conversation. |
@@ -55,6 +57,7 @@ pi --extension ./btw.ts
 | `/clarify` | planning-questionnaire | Start a read-only planning phase with batched clarifying questions. |
 | `/injection-guard ...` | prompt-injection-guard | Show settings, set mode, or test a string. |
 | `/snapshots` | pi-file-snapshots | List file checkpoints and restore the working tree to one. |
+| `/stamp` | stamp | Toggle local timestamps on user messages. |
 | `/thinking-label [text]` | hidden-thinking-label | Set or reset the collapsed thinking label. |
 | `/vim` | nvim-editor-improved | Edit the prompt in nvim with a read-only conversation snapshot above it. |
 | `/websearch <query>` | web-search | Quick DuckDuckGo search. |
@@ -67,6 +70,7 @@ pi --extension ./btw.ts
 | `Shift+Enter` | custom-editor | Continue the current Markdown list item (bullet, numbered, or checkbox); on an empty item, end the list. |
 | `Ctrl+;` | custom-editor | Add `* ` to an empty line or remove a leading `* ` from the current line (requires enhanced key events). |
 | `Ctrl+.` / `Ctrl+,` | custom-editor | Indent / outdent the current list line by 4 spaces (requires enhanced key events). |
+| `Ctrl+N` / `Ctrl+P` | my-agent | Open the read-only subagent inspector; cycle tasks and reviewers inside it. |
 | `Up` / `Down` | custom-editor | With an empty input (or the cursor at the start), cycle prompts from recent sessions. |
 | `Ctrl+Shift+End` | custom-editor | Move the cursor to the end of the current input. |
 | `Alt+G` | nvim-editor-improved | Edit the prompt in nvim with a read-only conversation snapshot above it. |
@@ -75,7 +79,7 @@ pi --extension ./btw.ts
 
 | Token | Extension | Description |
 |-------|-----------|-------------|
-| `:r` / `:review`, `:d` / `:debug`, `:t` / `:test`, `:e` / `:explain`, `:p` / `:plan`, `:v` / `:verify` | custom-editor | Type the token followed by a space to expand an editable prompt. |
+| `:r` / `:review`, `:rr` / `:rereview`, `:i` / `:implement`, `:im` / `:imports`, `:d` / `:debug`, `:t` / `:test`, `:e` / `:explain`, `:p` / `:plan`, `:v` / `:verify` | custom-editor | Type the token followed by a space to expand an editable prompt. |
 
 ## Tools added
 
@@ -83,7 +87,7 @@ pi --extension ./btw.ts
 |------|-----------|-------------|
 | `my_agent_communicate` | my-agent | List and message available agents in the same Herdr workspace. |
 | `my_agent_summon` | my-agent | Planner/coder tool to summon an authorized fresh role agent in a tab, workspace or pane. |
-| `my_agent_review` | my-agent | Start, follow up, or resume a separate Herdr Pi reviewer. |
+| `my_agent_review` | my-agent | Start, follow up, or resume a notification-free reviewer subagent. |
 | `planning_questionnaire` | planning-questionnaire | Interactive batched clarifying questions widget. |
 | `web_search` / `web_fetch` / `web_research` | web-search | Search, fetch, and research the web via DuckDuckGo. |
 
@@ -114,7 +118,7 @@ In Markdown lists, /Shift+Enter/ continues the item; /Ctrl+;/ toggles a `* ` mar
 In a monorepo, run /refreshskills after changing nested .agents/skills; cached skills load in a new session.
 Use /agents_dirs(path)/ to find nested AGENTS.md and .agents guidance that applies before editing a file.
 In Git repos, contextual-agents automatically loads path-specific AGENTS.md or CLAUDE.md as files are read or edited.
-With my-coder active, use /my_agent_review/ to start, follow up, or resume a separate reviewer.
+With my-coder active, use /my_agent_review/ to start, follow up, or resume a reviewer subagent. Use Ctrl+N/P to inspect reviewer input/output in a float; Esc closes it without stopping work.
 Use /my_agent_communicate/ to find or message idle or done agents in your Herdr workspace.
 Use /login nextbit, then /model, to authenticate and select a Nextbit model.
 For prompt-injection-guard false positives, /injection-guard mode warn allows flagged content through; audit only logs it.

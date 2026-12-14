@@ -6,7 +6,7 @@ const MIN_TIP_INTERVAL_TURNS = 6;
 const MAX_TIP_INTERVAL_TURNS = 10;
 const randomTipInterval = () =>
 	Math.floor(Math.random() * (MAX_TIP_INTERVAL_TURNS - MIN_TIP_INTERVAL_TURNS + 1)) + MIN_TIP_INTERVAL_TURNS;
-const SNIPPETS_REMINDER = "Snippets active: :review, :debug, :test, :explain, :plan, :verify";
+const SNIPPETS_REMINDER = "Snippets: :r (review), :rr (re-review), :i (implement plan), :im (imports), :d (debug), :t (test), :e (explain), :p (plan), :v (verify)";
 const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const tipsBlock = readme.match(/```pi-tips\r?\n([\s\S]*?)\r?\n```/);
 if (!tipsBlock) throw new Error("Extensions README is missing its pi-tips block");

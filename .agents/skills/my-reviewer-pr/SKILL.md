@@ -153,4 +153,4 @@ Before editing, deleting, or adding a comment, confirm the review is still `PEND
 - Include `## Quick testing steps` with 3-6 actionable smoke-test steps. Prefer PR-body testing guidance, then fill gaps from the diff.
 - Use short sentences, dot points, and nested lists. Avoid long paragraphs.
 - Leave a blank line after every list item.
-- Include the full annotated diff under `## Annotated diff` in a fenced text block, or explain why it is unavailable. The annotated diff is reference material; keep the rest of the report concise.
+- Include the full annotated diff under `## Annotated diff` in a fenced code block with the `diff` language tag, or explain why it is unavailable. The annotated diff is reference material; keep the rest of the report concise.

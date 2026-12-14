@@ -19,8 +19,11 @@ return {
             toml = { "dprint" },
             yaml = { "dprint" },
         },
-        format_on_save = {
-            timeout_ms = 1500,
-        },
+        format_on_save = function(bufnr)
+            if vim.b[bufnr].field_notes_autosaving then
+                return
+            end
+            return { timeout_ms = 1500 }
+        end,
     },
 }

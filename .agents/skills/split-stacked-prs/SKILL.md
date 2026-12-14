@@ -106,6 +106,11 @@ load the `just` and `pr-create` skills when using those workflows.
 
 ## Open and link draft PRs
 
+* Put each PR's Sourcegraph Tour URL on the first line of its description,
+    followed by a blank line:
+    `https://canva.sourcegraphcloud.com/r/github.com/Canva/canva/-/compare/<base-branch>..<head-branch>?mode=Tour`
+    Replace the placeholders with that PR's actual base and head branch names.
+    For a stacked PR, use its immediate parent as the base.
 * Use the `pr-create` skill's description guidance and probe
     `taz submit --dry-run --no-edit --title x --summary "" --test-plan ""` for
     required headings. Run `taz fmt` before committing. `taz submit` pushes and
@@ -115,8 +120,11 @@ load the `just` and `pr-create` skills when using those workflows.
     PRN, state that execution checks are deferred to the integrated PR0; do not
     claim intermediate tests or checks passed. Mark PR0's final validation as
     pending integration initially, then update its Test Plan with actual results
-    before final sign-off. End each PR description with a blank line
-    and `<sub>Agent-assisted</sub>` on its own final line, including
+    before final sign-off. Record exact commands and concise outputs, including
+    pass/fail and deselected counts. For `rg` audits, name the searched scope and
+    summarise matches or no matches; label them as static searches, not Bazel
+    execution. State which material checks were not run. End each PR description
+    with a blank line and `<sub>Agent-assisted</sub>` on its own final line, including
     descriptions updated later in the stack. Number PRs
     PR0 through PRN and add a zero-based `(i/N)` indicator to each title, where
     `i` is the PR number and `N` is the highest PR number (there are N+1 PRs).
@@ -146,10 +154,10 @@ load the `just` and `pr-create` skills when using those workflows.
     disclosure, and every disclosure must name its repair PR. Confirm no
     temporary break remains in PR0's final integrated state. PR0 must target
     `master`; each implementation PR must target its immediate predecessor.
-    Every body must contain all train links and end with
-    `<sub>Agent-assisted</sub>`. When preserving an existing PR, verify PR0 has
-    its original URL. Check the worktree is clean and ignored scratch files
-    remain untracked.
+    Every body must contain the correct Sourcegraph Tour URL at the top, all
+    train links, and end with `<sub>Agent-assisted</sub>`. When preserving an
+    existing PR, verify PR0 has its original URL. Check the worktree is clean
+    and ignored scratch files remain untracked.
 
 ## Propagate subsequent changes
 

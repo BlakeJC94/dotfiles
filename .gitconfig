@@ -108,6 +108,10 @@
     # usage: git plan-edit
     plan-edit = "!nvim -c 'Note'"
 
+    # Print this worktree's field-notes note.
+    # usage: git plan-view
+    plan-view = "!cat \"$(git plan)\""
+
     # ⚠ Discard all uncommitted changes, or restore just the given paths from HEAD.
     # usage: git forget [path]...
     forget = "!f() { [ \"$#\" -eq 0 ] && git reset --hard HEAD || git restore --source=HEAD --staged --worktree -- \"$@\"; }; f"

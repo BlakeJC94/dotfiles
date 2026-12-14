@@ -1,8 +1,8 @@
 [linux]
-up: brew-up uv-up llm-up
+up: brew-up uv-up llm-up agent-skills
 
 [macos]
-up: brew-up uv-up cask-up llm-up
+up: brew-up uv-up cask-up llm-up agent-skills
 
 llm-up:
     #!/usr/bin/env bash
@@ -11,6 +11,11 @@ llm-up:
     llm install llm-fragments-site-text
     llm install git+https://gitlab.com/blakejc/llm-tools-datetime.git
     llm install git+https://gitlab.com/blakejc/llm-tools-codex-connector.git
+
+# Install mq and Herdr skills for Pi.
+agent-skills:
+    npx skills add harehare/mq --skill processing-markdown --skill web-scraping --global --agent pi
+    npx skills add herdrdev/herdr --skill herdr --global --agent pi
 
 # Link local herdr plugins and install the GitHub one. Idempotent.
 herdr-plugins:

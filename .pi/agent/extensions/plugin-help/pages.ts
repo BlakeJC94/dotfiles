@@ -15,8 +15,8 @@ Use: Add those context files beside the code they govern; the extension discover
 Pick and copy a fenced code block or Markdown quote from recent assistant messages.
 Use: Press Alt+X, filter by type, language, or text, then press Enter to copy without the outer fence or quote markers.`,
   "custom-editor": `custom-editor
-Adds prompt snippets, Markdown-list editing, and prompt history to Pi's editor.
-Use: Type :r, :d, :t, :e, :p, or :v followed by a space for a prompt template. Ctrl+; adds or removes a * list marker; Shift+Enter continues a list; Ctrl+. and Ctrl+, indent or outdent. Up/Down browse prompt history when the input is empty.`,
+Adds prompt snippets, Markdown-list editing, prompt history, and next-prompt ghost suggestions to Pi's editor.
+Use: Type :r, :d, :t, :e, :p, or :v followed by a space for a prompt template. Ctrl+; adds or removes a * list marker; Shift+Enter continues a list; Ctrl+. and Ctrl+, indent or outdent. Up/Down browse prompt history. After a response, Tab/Right accepts a suggested next prompt; typing hides it until the draft is empty.`,
   "herdr-agent-state": `herdr-agent-state
 Reports Pi's idle, working, and blocked state to the parent Herdr pane.
 Use: It runs automatically in a Herdr-managed Pi session when HERDR_ENV=1, HERDR_SOCKET_PATH, and HERDR_PANE_ID are set.`,
@@ -59,6 +59,9 @@ Use: /injection-guard to inspect settings, /injection-guard mode <mode> to chang
   "skill-reload": `skill-reload
 After compaction, reminds Pi which skills were used so their instructions can be reloaded if still relevant.
 Use: Automatic. If a reminder appears, reread the named SKILL.md files for the current task.`,
+  stamp: `stamp
+Adds local date-and-time prefixes to user messages when enabled.
+Use: Run /stamp to toggle timestamp mode on or off.`,
   tips: `tips
 Keeps an active-snippets reminder above the editor while Pi is ready for input. Adds a rotating tip at session start and every 6–10 completed turns.
 Use: Automatic. Edit the pi-tips block in the extensions README to change the rotating tips.`,

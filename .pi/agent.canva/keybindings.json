@@ -1,3 +1,7 @@
 {
-  "tui.editor.historyNext": "ctrl+n"
+  "tui.editor.historyNext": [],
+  "app.model.cycleForward": [],
+  "app.session.toggleNamedFilter": [],
+  "app.session.togglePath": [],
+  "app.models.toggleProvider": []
 }

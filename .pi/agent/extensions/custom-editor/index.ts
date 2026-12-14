@@ -8,10 +8,11 @@ import { CURSOR_MARKER, matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-
 import type { Context, UserMessage } from "@earendil-works/pi-ai";
 import { GhostSuggestionState } from "./ghost-suggestion-state.ts";
 import {
+  applyHistoryWordCompletion,
   collectHistoryWords,
-  findWordCompletions,
-  nextWordCompletionIndex,
-  shouldHandleWordCompletion,
+  getHistoryWordSuggestions,
+  isHistoryWordCompletion,
+  mergeHistoryWordSuggestions,
 } from "./word-completion.ts";
 
 /**
@@ -123,16 +124,6 @@ const PROMPT_SNIPPET_ALIASES: Record<string, keyof typeof PROMPT_SNIPPETS> = {
 const LINE_START = "\x01"; // ctrl+a
 const DELETE_TO_LINE_END = "\x0b"; // ctrl+k
 
-interface WordCompletionCycle {
-  candidates: string[];
-  index: number;
-  line: number;
-  wordStart: number;
-  replaceLength: number;
-  text: string;
-  cursorCol: number;
-}
-
 interface ParsedListLine {
   indent: string;
   marker: string;
@@ -202,7 +193,6 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   private readonly editorKeybindings: EditorArguments[2];
   private readonly ghostSuggestion = new GhostSuggestionState();
   private readonly onDraftChange: () => void;
-  private wordCompletionCycle: WordCompletionCycle | undefined;
 
   constructor(
     tui: EditorArguments[0],
@@ -234,7 +224,6 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   }
 
   override handleInput(data: string): void {
-    if (!matchesKey(data, "tab")) this.wordCompletionCycle = undefined;
     const previousText = this.getText();
     const suggestion = this.ghostSuggestion.visible(previousText);
     if (suggestion && (matchesKey(data, "tab") || matchesKey(data, "right"))) {
@@ -246,8 +235,6 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
       this.tui.requestRender();
       return;
     }
-
-    if (this.handleWordCompletion(data)) return;
 
     if (this.handleHistoryNavigation(data)) {
       if (this.getText() !== previousText && this.getText() !== "") this.onDraftChange();
@@ -268,6 +255,15 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
   setGhostSuggestion(suggestion: string | null): void {
     this.ghostSuggestion.set(suggestion);
     this.tui.requestRender();
+  }
+
+  getHistoryWordSuggestions(lines: string[], cursorLine: number, cursorCol: number) {
+    return getHistoryWordSuggestions(
+      lines,
+      cursorLine,
+      cursorCol,
+      collectHistoryWords(this.promptHistory),
+    );
   }
 
   override render(width: number): string[] {
@@ -291,73 +287,6 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
     this.promptHistoryIndex = -1;
     this.promptHistoryDraft = undefined;
     if (currentText !== "") this.onDraftChange();
-  }
-
-  /** Complete and cycle words from recent prompt history. */
-  private handleWordCompletion(data: string): boolean {
-    if (!shouldHandleWordCompletion(matchesKey(data, "tab"), this.isShowingAutocomplete())) {
-      return false;
-    }
-
-    const previousText = this.getText();
-    const { line, col } = this.getCursor();
-    const cycle = this.wordCompletionCycle;
-    if (cycle && cycle.text === previousText && cycle.line === line && cycle.cursorCol === col) {
-      const nextIndex = nextWordCompletionIndex(
-        cycle,
-        previousText,
-        line,
-        col,
-        cycle.candidates.length,
-      );
-      if (nextIndex !== undefined) {
-        this.applyWordCompletion(cycle, nextIndex, previousText);
-        return true;
-      }
-    }
-    this.wordCompletionCycle = undefined;
-
-    const lineText = this.getLines()[line] ?? "";
-    const prefix = lineText.slice(0, col).match(/[\p{L}\p{N}_]+$/u)?.[0];
-    if (!prefix) return false;
-
-    const wordStart = col - prefix.length;
-    const word = lineText.slice(wordStart).match(/^[\p{L}\p{N}_]+/u)?.[0] ?? prefix;
-    const candidates = findWordCompletions(prefix, collectHistoryWords(this.promptHistory));
-    if (candidates.length === 0) return false;
-
-    this.applyWordCompletion({
-      candidates,
-      index: 0,
-      line,
-      wordStart,
-      replaceLength: word.length,
-      text: "",
-      cursorCol: 0,
-    }, 0, previousText);
-    return true;
-  }
-
-  private applyWordCompletion(
-    cycle: WordCompletionCycle,
-    index: number,
-    previousText: string,
-  ): void {
-    const completion = cycle.candidates[index]!;
-    const lines = this.getLines();
-    const lineText = lines[cycle.line] ?? "";
-    lines[cycle.line] =
-      lineText.slice(0, cycle.wordStart) +
-      completion +
-      lineText.slice(cycle.wordStart + cycle.replaceLength);
-    this.setText(lines.join("\n"));
-    const cursorCol = cycle.wordStart + completion.length;
-    this.moveCursorTo(cycle.line, cursorCol);
-    this.handleDraftChange(previousText);
-
-    this.wordCompletionCycle = cycle.candidates.length > 1
-      ? { ...cycle, index, replaceLength: completion.length, text: this.getText(), cursorCol }
-      : undefined;
   }
 
   /** Prompt-history keys. Returns true when the input was consumed. */
@@ -561,6 +490,7 @@ class CustomEditorWithListsAndHistory extends CustomEditor {
 
 export default function (pi: ExtensionAPI) {
   let editor: CustomEditorWithListsAndHistory | undefined;
+  let autocompleteProviderRegistered = false;
   let generationId = 0;
   let generationAbort: AbortController | undefined;
 
@@ -575,6 +505,34 @@ export default function (pi: ExtensionAPI) {
     editor = undefined;
     if (!ctx.hasUI) return;
     const prompts = await loadRecentPrompts(ctx.cwd);
+    if (!autocompleteProviderRegistered) {
+      ctx.ui.addAutocompleteProvider((provider) => ({
+        ...provider,
+        async getSuggestions(lines, cursorLine, cursorCol, options) {
+          if (!options.force) {
+            return provider.getSuggestions(lines, cursorLine, cursorCol, options);
+          }
+
+          const suggestions = editor?.getHistoryWordSuggestions(lines, cursorLine, cursorCol);
+          if (!suggestions) return provider.getSuggestions(lines, cursorLine, cursorCol, options);
+
+          const nativeSuggestions = await provider.getSuggestions(
+            lines,
+            cursorLine,
+            cursorCol,
+            options,
+          );
+          return mergeHistoryWordSuggestions(suggestions, nativeSuggestions);
+        },
+        applyCompletion(lines, cursorLine, cursorCol, item, prefix) {
+          if (isHistoryWordCompletion(item)) {
+            return applyHistoryWordCompletion(lines, cursorLine, cursorCol, item, prefix);
+          }
+          return provider.applyCompletion(lines, cursorLine, cursorCol, item, prefix);
+        },
+      }));
+      autocompleteProviderRegistered = true;
+    }
     ctx.ui.setEditorComponent((tui, theme, keybindings) => {
       editor = new CustomEditorWithListsAndHistory(
         tui,

@@ -87,7 +87,7 @@ return {
             },
         })
 
-        vim.highlight.on_yank({ timeout = 700 })
+        vim.hl.hl_op({ timeout = 700 })
         vim.cmd("colorscheme gruvbox")
     end,
 }

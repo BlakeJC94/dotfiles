@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# llm-conv: Continue an llm conversation using fzf
+# llm-conv: Continue an llm conversation using sk
 # Usage: llm-conv [prompt arguments...]
 #
 # Select a past conversation from your llm logs, then continue it.
@@ -11,7 +11,7 @@ TMPDIR="${TMPDIR:-/tmp}"
 tmpfile=$(mktemp "$TMPDIR/llm-conv.XXXXXX")
 trap 'rm -f "$tmpfile"' EXIT
 
-# Fetch all logs, group by conversation, output TSV for fzf
+# Fetch all logs, group by conversation, output TSV for sk
 # Columns: last_date (ISO), name, model, count, conversation_id
 llm logs list -n 0 --json 2>/dev/null | jq -r '
   group_by(.conversation_id)
@@ -33,7 +33,7 @@ if [ ! -s "$tmpfile" ]; then
   exit 1
 fi
 
-selected=$({ cat "$tmpfile"; } | fzf \
+selected=$({ cat "$tmpfile"; } | sk \
   --delimiter='\t' \
   --header='CONVERSATIONS — select to continue (Esc to cancel)' \
   --with-nth=1..4 \

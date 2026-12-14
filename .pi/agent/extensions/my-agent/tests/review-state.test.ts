@@ -29,7 +29,7 @@ test("getReviewState restores pending reviewer identity and scope from the branc
   assert.equal(getReviewState([]), undefined);
 });
 
-test("pending startup and role-activation states restore the pane identity", () => {
+test("legacy Herdr-backed review state retains its pane identity", () => {
   const starting = { ...review, status: "starting" as const, paneId: "w1:p7" };
   const restoredStarting = getReviewState([{ type: "custom", customType: "my-agent-review", data: starting }]);
   const activating = { ...starting, status: "activating" as const };
@@ -40,11 +40,12 @@ test("pending startup and role-activation states restore the pane identity", () 
   assert.equal(restoredActivating?.status, "activating");
 });
 
-test("an echoed prompt marker alone does not establish completed feedback", () => {
+test("a standalone completion marker confirms subagent feedback", () => {
   const marker = "MY_AGENT_REVIEW_COMPLETE_cycle-1_2";
 
   assert.equal(hasCompletedMarker(`prompt requests ${marker}`, marker), false);
-  assert.equal(hasCompletedMarker(`prompt requests ${marker}\\nresponse ends ${marker}`, marker), true);
+  assert.equal(hasCompletedMarker(`finding\n${marker}\n`, marker), true);
+  assert.equal(hasCompletedMarker(`inline ${marker} text`, marker), false);
 });
 
 test("buildReviewPrompt sends the same reviewer updated scope and a completion marker", () => {

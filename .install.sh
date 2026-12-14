@@ -78,7 +78,6 @@ tealdeer
 tre-command
 tree
 tree-sitter-cli
-trex
 uv
 watch
 wget
@@ -91,6 +90,7 @@ BREW_CASKS=$(cat <<'EOF'
 bitwarden
 caffeine
 docker
+trex
 firefox
 font-jetbrains-mono-nerd-font
 fuse

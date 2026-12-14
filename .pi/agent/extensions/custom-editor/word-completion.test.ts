@@ -1,48 +1,121 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  applyHistoryWordCompletion,
   collectHistoryWords,
   findWordCompletions,
-  nextWordCompletionIndex,
-  shouldHandleWordCompletion,
+  getHistoryWordSuggestions,
+  isHistoryWordCompletion,
+  mergeHistoryWordSuggestions,
 } from "./word-completion.ts";
 
-test("history words keep first-seen spelling and newest-first order", () => {
+test("ranks words by prompt frequency, then recency, preserving first spelling", () => {
   assert.deepEqual(
-    collectHistoryWords(["Canva tools", "canva coding tools"]),
-    ["Canva", "tools", "coding"],
+    collectHistoryWords(["Build Canvas", "canvas builder", "New feature"]),
+    ["Canvas", "Build", "builder", "New", "feature"],
   );
 });
 
-test("completion returns case-insensitive prefix matches in history order", () => {
+test("counts each word once per prompt before ranking", () => {
   assert.deepEqual(
-    findWordCompletions("coM", ["compile", "command", "commit"]),
-    ["compile", "command", "commit"],
+    collectHistoryWords(["compile compile", "command", "command", "compiler"]),
+    ["command", "compile", "compiler"],
   );
 });
 
-test("repeated Tab cycles, wraps, and resets after input or cursor movement", () => {
-  const first = { index: 0, text: "compile", line: 0, cursorCol: 7 };
-  const secondIndex = nextWordCompletionIndex(first, "compile", 0, 7, 3);
-  assert.equal(secondIndex, 1);
-
-  const second = { ...first, index: secondIndex!, text: "command" };
-  const thirdIndex = nextWordCompletionIndex(second, "command", 0, 7, 3);
-  assert.equal(thirdIndex, 2);
-
-  const third = { ...second, index: thirdIndex!, text: "commit", cursorCol: 6 };
-  assert.equal(nextWordCompletionIndex(third, "commit", 0, 6, 3), 0);
-  assert.equal(nextWordCompletionIndex(third, "commit", 0, 5, 3), undefined);
-  assert.equal(nextWordCompletionIndex(third, "committed", 0, 9, 3), undefined);
+test("finds case-insensitive prefix matches without changing candidate spelling", () => {
+  assert.deepEqual(findWordCompletions("caN", ["Canvas", "candy", "can", "Build"]), [
+    "Canvas",
+    "candy",
+  ]);
 });
 
-test("an open native autocomplete menu keeps Tab handling", () => {
-  assert.equal(shouldHandleWordCompletion(true, true), false);
-  assert.equal(shouldHandleWordCompletion(true, false), true);
-  assert.equal(shouldHandleWordCompletion(false, false), false);
+test("returns frequency-ranked history suggestions for the current word", () => {
+  const words = collectHistoryWords([
+    "compile command",
+    "compile compiler",
+    "command compiler",
+    "compiler",
+  ]);
+  const suggestions = getHistoryWordSuggestions(["say coM now"], 0, 7, words);
+
+  assert.deepEqual(suggestions?.prefix, "coM");
+  assert.deepEqual(suggestions?.items.map((item) => item.value), [
+    "compiler",
+    "compile",
+    "command",
+  ]);
+  assert.ok(suggestions?.items.every(isHistoryWordCompletion));
 });
 
-test("completion returns no candidates for an exact word or missing prefix", () => {
-  assert.deepEqual(findWordCompletions("compile", ["compile"]), []);
-  assert.deepEqual(findWordCompletions("xyz", ["compile"]), []);
+test("ranks exact-case prefix matches ahead of other case-insensitive matches", () => {
+  assert.deepEqual(findWordCompletions("Co", ["code", "Copy", "Core", "command"]), [
+    "Copy",
+    "Core",
+    "code",
+    "command",
+  ]);
+});
+
+test("keeps native path items alongside matching history suggestions", () => {
+  const history = getHistoryWordSuggestions(["co"], 0, 2, ["command", "compile"]);
+  assert.ok(history);
+
+  const native = {
+    prefix: "co",
+    items: [
+      { value: "command", label: "command" },
+      { value: "config/", label: "config/" },
+    ],
+  };
+  const merged = mergeHistoryWordSuggestions(history, native);
+
+  assert.deepEqual(
+    merged.items.map((item) => item.value),
+    ["command", "compile", "config/"],
+  );
+  assert.deepEqual(
+    mergeHistoryWordSuggestions(history, {
+      prefix: "./co",
+      items: [{ value: "./config/", label: "./config/" }],
+    }),
+    {
+      prefix: "./co",
+      items: [{ value: "./config/", label: "./config/" }],
+    },
+  );
+});
+
+test("applies the selected history word over the full current word", () => {
+  const suggestions = getHistoryWordSuggestions(
+    ["say coMximated now"],
+    0,
+    7,
+    ["compile", "command"],
+  );
+  assert.ok(suggestions);
+
+  assert.deepEqual(
+    applyHistoryWordCompletion(
+      ["say coMximated now", "next line"],
+      0,
+      7,
+      suggestions.items[1],
+      suggestions.prefix,
+    ),
+    {
+      lines: ["say command now", "next line"],
+      cursorLine: 0,
+      cursorCol: 11,
+    },
+  );
+});
+
+test("does not replace path, attachment, slash-command, or unmatched input completion", () => {
+  const words = ["compile", "command"];
+
+  assert.equal(getHistoryWordSuggestions(["src/co"], 0, 6, words), null);
+  assert.equal(getHistoryWordSuggestions(["@co"], 0, 3, words), null);
+  assert.equal(getHistoryWordSuggestions(["/model co"], 0, 9, words), null);
+  assert.equal(getHistoryWordSuggestions(["unmatched"], 0, 9, words), null);
 });
